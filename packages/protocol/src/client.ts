@@ -128,3 +128,7 @@ export const effectOmitEndpoints = new Set([
   "browser.tunnel",
   "generate.textLegacy",
 ])
+
+// Endpoints whose extra success schemas are sent only when a client explicitly opts in via a capability header.
+// Generated clients do not send those headers by default, so they keep typing the first success schema.
+export const alternateSuccesses = new Set(["session.inbox.list", "session.messages", "session.message"])

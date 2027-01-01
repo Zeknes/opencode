@@ -2,13 +2,13 @@
 
 ## GET /api/session/{sessionID}/message/{messageID}
 
-Retrieve one message of the session by ID.
+Retrieve one message of the session by ID. Clients that send `X-OpenCode-Capabilities: experimental-media-uri` while `experimental.media_blob` is enabled may receive `SessionMediaMessageResponse` with `media:` file refs (experimental).
 
-Returns: `{ data: Session.Message.Info }`
+Returns: `{ data: Session.Message.Info } | SessionMediaMessageResponse`
 
 ## GET /api/session/{sessionID}/message
 
-List a session's messages, optionally filtered by type. Follow cursor.next or cursor.previous with the same type filter. Items still in the inbox aren't included.
+List a session's messages, optionally filtered by type. Follow cursor.next or cursor.previous with the same type filter. Items still in the inbox aren't included. Clients that send `X-OpenCode-Capabilities: experimental-media-uri` while `experimental.media_blob` is enabled may receive `SessionMediaMessagesResponse` with `media:` file refs (experimental).
 
 Parameters:
 - `limit?: string` Maximum number of messages to return. When omitted, the endpoint returns its default page size.
@@ -16,15 +16,17 @@ Parameters:
 - `cursor?: string` Opaque pagination cursor returned as cursor.previous or cursor.next in the previous response. Do not combine with order.
 - `type?: "agent-switched" | "model-switched" | "location-switched" | "user" | "synthetic" | "system" | "skill" | "shell" | "assistant" | "compaction" | "idle"` Filter by message type before pagination. When omitted, all message types are returned. Pass the same type when following cursors.
 
-Returns: `SessionMessagesResponse`
+Returns: `SessionMessagesResponse | SessionMediaMessagesResponse`
 
 ## Types
 
 - `Location.PublicRef`: `{ directory: string }`
 - `Model.Ref`: `{ id: string; providerID: string; variant?: string }`
 - `Prompt.AgentAttachment`: `{ name: string; mention?: Prompt.Mention }` An agent @-mentioned in the prompt, such as @explore, to suggest the model use it. Only the @name in text reaches the model; this records which agent it names and doesn't change the session's own agent.
+- `Prompt.Attachment`: `Prompt.FileAttachment | Prompt.MediaFileAttachment`
 - `Prompt.FileAttachment`: `{ data: string; mime: string; source: Prompt.FileSource; name?: string; description?: string; mention?: Prompt.Mention }`
 - `Prompt.FileSource`: `{ type: "inline" } | { type: "uri"; uri: string }`
+- `Prompt.MediaFileAttachment`: `{ mime: string; source: Prompt.FileSource; name?: string; description?: string; mention?: Prompt.Mention; uri: string; bytes?: number; width?: number; height?: number }`
 - `Prompt.Mention`: `{ start: number; end: number; text: string }`
 - `Prompt.SkillAttachment`: `{ id: string; name: string; text?: string; mention?: Prompt.Mention }`
 - `Session.Message.AgentSelected`: `{ id: string; metadata?: Record<string, unknown>; time: { created }; type: "agent-switched"; agent: string; previous?: string }`
@@ -36,6 +38,8 @@ Returns: `SessionMessagesResponse`
 - `Session.Message.Idle`: `{ id: string; metadata?: Record<string, unknown>; time: { created }; type: "idle"; outcome: "succeeded" | "failed" | "interrupted"; error?: Session.StructuredError }`
 - `Session.Message.Info`: `Session.Message.AgentSelected | Session.Message.ModelSelected | Session.Message.LocationSwitched | Session.Message.User | Session.Message.Synthetic | Session.Message.System | Session.Message.Skill | Session.Message.Shell | Session.Message.Assistant | Session.Message.Compaction | Session.Message.Idle`
 - `Session.Message.LocationSwitched`: `{ id: string; metadata?: Record<string, unknown>; time: { created }; type: "location-switched"; projectID?: string; subpath?: string; location: Location.PublicRef; previous?: { location, projectID, subpath } }`
+- `Session.Message.MediaInfo`: `Session.Message.AgentSelected | Session.Message.ModelSelected | Session.Message.LocationSwitched | Session.Message.MediaUser | Session.Message.Synthetic | Session.Message.System | Session.Message.Skill | Session.Message.Shell | Session.Message.Assistant | Session.Message.Compaction | Session.Message.Idle`
+- `Session.Message.MediaUser`: `{ id: string; metadata?: Record<string, unknown>; time: { created }; text: string; files?: Prompt.Attachment[]; agents?: Prompt.AgentAttachment[]; skills?: Prompt.SkillAttachment[]; type: "user" }`
 - `Session.Message.ModelSelected`: `{ id: string; metadata?: Record<string, unknown>; time: { created }; type: "model-switched"; model: Model.Ref; previous?: Model.Ref }`
 - `Session.Message.Shell`: `{ id, metadata, time, type, shellID, command, status, exit, output }`
 - `Session.Message.Skill`: `{ id: string; metadata?: Record<string, unknown>; time: { created }; type: "skill"; skill: string; name: string; text: string }`
@@ -43,5 +47,7 @@ Returns: `SessionMessagesResponse`
 - `Session.Message.System`: `{ id: string; metadata?: Record<string, unknown>; time: { created }; type: "system"; text: string; description?: string }`
 - `Session.Message.User`: `{ id: string; metadata?: Record<string, unknown>; time: { created }; text: string; files?: Prompt.FileAttachment[]; agents?: Prompt.AgentAttachment[]; skills?: Prompt.SkillAttachment[]; type: "user" }`
 - `Session.StructuredError`: `{ type: string; message: string; status?: number; response?: { body }; retryAfterMs?: number }`
+- `SessionMediaMessageResponse`: `{ data: Session.Message.MediaInfo }`
+- `SessionMediaMessagesResponse`: `{ data: Session.Message.MediaInfo[]; cursor: { previous, next } }`
 - `SessionMessagesResponse`: `{ data: Session.Message.Info[]; cursor: { previous, next } }`
 - `TokenUsage.Info`: `{ input: number; output: number; reasoning: number; cache: { read, write } }`

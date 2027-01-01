@@ -92,27 +92,32 @@ const MessagesCursor = Schema.Struct({
 export const SessionMediaMessagesResponse = Schema.Struct({
   data: Schema.Array(PublicMediaSessionMessage),
   cursor: MessagesCursor,
-})
+}).annotate({ identifier: "SessionMediaMessagesResponse" })
 
 /** Experimental: the `session.message` response for clients that opt into `experimental-media-uri`. */
-export const SessionMediaMessageResponse = Schema.Struct({ data: PublicMediaSessionMessage })
+export const SessionMediaMessageResponse = Schema.Struct({ data: PublicMediaSessionMessage }).annotate({
+  identifier: "SessionMediaMessageResponse",
+})
 
 export const MessageGroup = HttpApiGroup.make("server.message")
   .add(
     HttpApiEndpoint.get("session.messages", "/api/session/:sessionID/message", {
       params: { sessionID: Session.ID },
       query: SessionMessagesQuery,
-      success: Schema.Struct({
-        data: Schema.Array(PublicSessionMessage),
-        cursor: MessagesCursor,
-      }).annotate({ identifier: "SessionMessagesResponse" }),
+      success: [
+        Schema.Struct({
+          data: Schema.Array(PublicSessionMessage),
+          cursor: MessagesCursor,
+        }).annotate({ identifier: "SessionMessagesResponse" }),
+        SessionMediaMessagesResponse,
+      ],
       error: [InvalidCursorError, SessionNotFoundError, UnknownError],
     }).annotateMerge(
       OpenApi.annotations({
         identifier: "session.message.list",
         summary: "Get session messages",
         description:
-          "List a session's messages, optionally filtered by type. Follow cursor.next or cursor.previous with the same type filter. Items still in the inbox aren't included.",
+          "List a session's messages, optionally filtered by type. Follow cursor.next or cursor.previous with the same type filter. Items still in the inbox aren't included. Clients that send `X-OpenCode-Capabilities: experimental-media-uri` while `experimental.media_blob` is enabled may receive `SessionMediaMessagesResponse` with `media:` file refs (experimental).",
       }),
     ),
   )

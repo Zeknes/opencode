@@ -354,3 +354,128 @@ it.live("follows experimental.media_blob from the session's project config and s
     })
   }).pipe(Effect.scoped),
 )
+
+it.live("validates live inbox and message reads against committed OpenAPI with and without experimental-media-uri", () =>
+  Effect.gen(function* () {
+    const dir = (yield* tmpdirScoped("opencode-media-openapi-")).path
+    yield* Effect.gen(function* () {
+      const database = path.join(dir, "opencode.db")
+      const handler = yield* serve(database, true)
+      const plain = client(handler)
+      const sessionID = Session.ID.create()
+
+      const openapi = (yield* Effect.promise(() =>
+        Bun.file(new URL("../../protocol/openapi.json", import.meta.url)).json(),
+      )) as {
+        paths: Record<string, Record<string, { responses?: Record<string, { content?: Record<string, { schema?: Record<string, unknown> }> }> }>>
+        components: { schemas: Record<string, Record<string, unknown>> }
+      }
+      const resolve = (schema: Record<string, unknown>): Record<string, unknown> => {
+        if (typeof schema.$ref === "string" && schema.$ref.startsWith("#/components/schemas/")) {
+          const target = openapi.components.schemas[schema.$ref.slice("#/components/schemas/".length)]
+          if (!target) throw new Error(`Missing schema: ${schema.$ref}`)
+          return resolve(target)
+        }
+        return schema
+      }
+      const matches = (schema: Record<string, unknown>, value: unknown): boolean => {
+        const s = resolve(schema)
+        if (Array.isArray(s.anyOf)) return s.anyOf.some((b) => matches(b as Record<string, unknown>, value))
+        if (Array.isArray(s.oneOf))
+          return s.oneOf.filter((b) => matches(b as Record<string, unknown>, value)).length === 1
+        if (Array.isArray(s.allOf)) return s.allOf.every((b) => matches(b as Record<string, unknown>, value))
+        if ("const" in s) return value === s.const
+        if (Array.isArray(s.enum)) return s.enum.includes(value)
+        if (s.type === "null") return value === null
+        if (s.type === "boolean") return typeof value === "boolean"
+        if (s.type === "string") {
+          if (typeof value !== "string") return false
+          if (typeof s.pattern === "string" && !new RegExp(s.pattern).test(value)) return false
+          return true
+        }
+        if (s.type === "integer") return typeof value === "number" && Number.isInteger(value)
+        if (s.type === "number") return typeof value === "number"
+        if (s.type === "array") {
+          if (!Array.isArray(value)) return false
+          const items = s.items as Record<string, unknown> | undefined
+          return items ? value.every((item) => matches(items, item)) : true
+        }
+        if (s.type === "object" || s.properties) {
+          if (typeof value !== "object" || value === null || Array.isArray(value)) return false
+          const record = value as Record<string, unknown>
+          for (const key of (s.required as string[] | undefined) ?? []) {
+            if (!(key in record)) return false
+          }
+          const props = (s.properties as Record<string, Record<string, unknown>> | undefined) ?? {}
+          for (const [k, v] of Object.entries(record)) {
+            if (k in props) {
+              if (!matches(props[k]!, v)) return false
+            } else if (s.additionalProperties === false) {
+              return false
+            } else if (typeof s.additionalProperties === "object" && s.additionalProperties !== null) {
+              if (!matches(s.additionalProperties as Record<string, unknown>, v)) return false
+            }
+          }
+          return true
+        }
+        return true
+      }
+
+      yield* Effect.promise(async () => {
+        const template = await plain.session.create({ title: "OpenAPI media validation" })
+        await plain.experimental.session.import({ info: { ...template, id: sessionID }, messages: [user] })
+        await plain.session.prompt({
+          sessionID,
+          text: "Queued screenshot",
+          files: [{ uri: `data:image/png;base64,${png}`, name: "queued.png", source: { type: "inline" } }],
+          resume: false,
+        })
+
+        type Attachment = { data?: string; uri?: string }
+        const checks: Array<{ route: string; url: string; file: (body: any) => Attachment | undefined }> = [
+          {
+            route: "/api/session/{sessionID}/inbox",
+            url: `http://opencode.local/api/session/${sessionID}/inbox`,
+            file: (body) => body.data?.[0]?.payload?.files?.[0],
+          },
+          {
+            route: "/api/session/{sessionID}/message",
+            url: `http://opencode.local/api/session/${sessionID}/message`,
+            file: (body) => body.data?.[0]?.files?.[0],
+          },
+          {
+            route: "/api/session/{sessionID}/message/{messageID}",
+            url: `http://opencode.local/api/session/${sessionID}/message/${user.id}`,
+            file: (body) => body.data?.files?.[0],
+          },
+        ]
+
+        for (const check of checks) {
+          const schema = openapi.paths[check.route]?.get?.responses?.["200"]?.content?.["application/json"]?.schema
+          expect(schema).toBeDefined()
+          expect(Array.isArray(schema!.anyOf)).toBe(true)
+          expect(schema!.oneOf).toBeUndefined()
+          for (const capability of [undefined, "experimental-media-uri"]) {
+            const res = await handler(
+              new Request(check.url, {
+                headers: capability ? { "X-OpenCode-Capabilities": capability } : undefined,
+              }),
+            )
+            expect(res.status).toBe(200)
+            const body: unknown = await res.json()
+            expect(matches(schema!, body)).toBe(true)
+            const file = check.file(body)
+            expect(file).toBeDefined()
+            if (capability) {
+              expect(file!.uri).toMatch(/^media:[0-9a-f]{64}$/)
+              expect(file!.data).toBeUndefined()
+            } else {
+              expect(file!.data).toBe(png)
+              expect(file!.uri).toBeUndefined()
+            }
+          }
+        }
+      })
+    }).pipe(Effect.scoped)
+  }),
+)

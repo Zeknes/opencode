@@ -1,6 +1,6 @@
 // Generates Rust API types and endpoints from ClientApi.
 import { compile, type Endpoint } from "@opencode/httpapi-codegen"
-import { ClientApi, clientNamespace, groupNames, promiseOmitEndpoints } from "@opencode/protocol/client"
+import { alternateSuccesses, ClientApi, clientNamespace, groupNames, promiseOmitEndpoints } from "@opencode/protocol/client"
 import { Schema, SchemaAST, SchemaRepresentation } from "effect"
 import { HttpApiSchema } from "effect/http-api"
 import { emitMethod, type Field, type Method } from "../rust/methods.ts"
@@ -19,7 +19,7 @@ const resolveStatus = (ast: SchemaAST.AST) =>
   SchemaAST.resolveAt<number>("httpApiStatus")(ast) ??
   (ast.checks === undefined ? (ast.context?.annotations?.httpApiStatus as number | undefined) : undefined)
 
-const contract = compile(ClientApi, { groupNames, omitEndpoints: promiseOmitEndpoints, namespace: clientNamespace })
+const contract = compile(ClientApi, { groupNames, omitEndpoints: promiseOmitEndpoints, namespace: clientNamespace, alternateSuccesses })
 
 type Root = { readonly ast: SchemaAST.AST }
 const roots: Array<Root> = []

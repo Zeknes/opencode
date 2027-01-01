@@ -131,6 +131,11 @@ export function compile<Id extends string, Groups extends HttpApiGroup.Constrain
      * Endpoints added after the move have no old path to keep.
      */
     readonly aliases?: ReadonlySet<string>
+    /**
+     * Endpoint identifiers allowed to declare alternate success schemas sent only on explicit client opt-in.
+     * Generated clients continue to type the first declared success schema.
+     */
+    readonly alternateSuccesses?: ReadonlySet<string>
   },
 ): Contract {
   const endpoints: Array<Endpoint> = []
@@ -164,7 +169,9 @@ export function compile<Id extends string, Groups extends HttpApiGroup.Constrain
 
       const successSchemas = Array.from(endpoint.success)
       if (successSchemas.length === 0) successSchemas.push(HttpApiSchema.NoContent)
-      if (successSchemas.length > 1) throw new GenerationError({ reason: `Multiple success schemas: ${name}` })
+      if (successSchemas.length > 1 && !options?.alternateSuccesses?.has(endpoint.identifier)) {
+        throw new GenerationError({ reason: `Multiple success schemas: ${name}` })
+      }
 
       const params = normalizeTransport(endpoint.params, "params", endpoint, name)
       const query = normalizeTransport(endpoint.query, "query", endpoint, name)
@@ -174,7 +181,8 @@ export function compile<Id extends string, Groups extends HttpApiGroup.Constrain
         throw new GenerationError({ reason: `Multiple payload schemas: ${name}` })
       }
       const payloads = sourcePayloads.map((schema) => normalizeTransport(schema, "payload", endpoint, name)!)
-      const success = normalizeTransport(successSchemas[0], "success", endpoint, name)!
+      const normalizedSuccesses = successSchemas.map((schema) => normalizeTransport(schema, "success", endpoint, name)!)
+      const success = normalizedSuccesses[0]
       // Sort by status so output does not churn when middleware changes the declaration order.
       const errorSchemas = Array.from(errors)
         .toSorted(([a], [b]) => a - b)
@@ -236,7 +244,7 @@ export function compile<Id extends string, Groups extends HttpApiGroup.Constrain
         input: inputs,
         clientPath,
         unwrapData: isDataEnvelope(success.schema),
-        successes: [success.schema],
+        successes: normalizedSuccesses.map((item) => item.schema),
         errors: errorSchemas.map((item) => ({ status: item.status, schema: item.schema })),
         effectPortable,
         deprecated: Context.getOrElse(endpoint.annotations, OpenApi.Deprecated, () => false),
@@ -854,7 +862,8 @@ function renderImportedEffectFiles(
       // HttpApiClient distributes union payloads into union request objects, while rebuilding a flattened input
       // produces one object containing a union value. The shapes are equivalent but TypeScript cannot correlate them.
       const rawCall = `raw[${JSON.stringify(item.endpoint.identifier)}]({ ${request} }${isOpaquePayload(item) ? ` as ${prefix}Request` : ""})`
-      const mapped = `${rawCall}.pipe(Effect.mapError(mapClientError)${item.unwrapData ? ", Effect.map((value) => value.data)" : ""})`
+      const narrow = item.successes.length > 1 && options.shapeModule !== undefined ? `, Effect.map((value) => value as ${prefix}Output)` : ""
+      const mapped = `${rawCall}.pipe(Effect.mapError(mapClientError)${item.unwrapData ? ", Effect.map((value) => value.data)" : ""}${narrow})`
       const result =
         item.operation.success === "stream"
           ? `Stream.unwrap(${rawCall}.pipe(Effect.mapError(mapClientError), Effect.map((stream) => stream.pipe(Stream.mapError(mapClientError)))))`

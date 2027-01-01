@@ -740,6 +740,7 @@ const EndpointSessionInboxList = (raw: RawClient["server.session"]) => (input: S
     raw["session.inbox.list"]({ params: { sessionID: input["sessionID"] } }).pipe(
       Effect.mapError(mapClientError),
       Effect.map((value) => value.data),
+      Effect.map((value) => value as SessionInboxListOutput),
     ),
   )
 
@@ -786,6 +787,7 @@ const EndpointSessionMessageGet = (raw: RawClient["server.session"]) => (input: 
     raw["session.message"]({ params: { sessionID: input["sessionID"], messageID: input["messageID"] } }).pipe(
       Effect.mapError(mapClientError),
       Effect.map((value) => value.data),
+      Effect.map((value) => value as SessionMessageGetOutput),
     ),
   )
 
@@ -1079,7 +1081,10 @@ const EndpointMessageList = (raw: RawClient["server.message"]) => (input: Messag
     raw["session.messages"]({
       params: { sessionID: input["sessionID"] },
       query: { limit: input["limit"], order: input["order"], cursor: input["cursor"], type: input["type"] },
-    }).pipe(Effect.mapError(mapClientError)),
+    }).pipe(
+      Effect.mapError(mapClientError),
+      Effect.map((value) => value as MessageListOutput),
+    ),
   )
 
 const adaptGroupMessage = (raw: RawClient["server.message"]) => ({ list: EndpointMessageList(raw) })

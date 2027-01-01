@@ -1751,6 +1751,25 @@ describe("HttpApiCodegen.generate", () => {
     ).toThrow("Multiple success schemas: session.get")
   })
 
+  test("allows explicit alternateSuccesses and types generated clients with the primary success shape", () => {
+    const spec = api(
+      HttpApiEndpoint.get("get", "/session", {
+        success: [Schema.Struct({ data: Schema.String }), Schema.Struct({ data: Schema.Number })],
+      }),
+    )
+    const contract = compileContract(spec, { alternateSuccesses: new Set(["get"]) })
+    expect(contract.groups[0]?.endpoints[0]?.successes).toHaveLength(2)
+    expect(contract.groups[0]?.endpoints[0]?.unwrapData).toBe(true)
+
+    const effectOut = emitEffectImported(contract, {
+      module: "./api.js",
+      api: "Api",
+      shapeModule: "./shape.js",
+    })
+    const clientTs = effectOut.files.find((file) => file.path === "client.ts")?.content ?? ""
+    expect(clientTs).toContain("value as SessionGetOutput")
+  })
+
   test("models an SSE success as a direct stream", () => {
     const output = compile(
       api(

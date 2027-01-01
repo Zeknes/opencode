@@ -2,9 +2,9 @@
 
 ## GET /api/session/{sessionID}/inbox
 
-List user, synthetic, compaction and move items not yet delivered to the agent, oldest first. Delivered user and synthetic items move to session.message.list.
+List user, synthetic, compaction and move items not yet delivered to the agent, oldest first. Delivered user and synthetic items move to session.message.list. Clients that send `X-OpenCode-Capabilities: experimental-media-uri` while `experimental.media_blob` is enabled may receive `SessionMediaInboxResponse` with `media:` file refs (experimental).
 
-Returns: `{ data: Session.Inbox.Info[] }`
+Returns: `{ data: Session.Inbox.Info[] } | SessionMediaInboxResponse`
 
 ## PATCH /api/session/{sessionID}/inbox/{inboxID}
 
@@ -25,15 +25,21 @@ Returns: nothing
 
 - `Location.PublicRef`: `{ directory: string }`
 - `Prompt.AgentAttachment`: `{ name: string; mention?: Prompt.Mention }` An agent @-mentioned in the prompt, such as @explore, to suggest the model use it. Only the @name in text reaches the model; this records which agent it names and doesn't change the session's own agent.
+- `Prompt.Attachment`: `Prompt.FileAttachment | Prompt.MediaFileAttachment`
 - `Prompt.FileAttachment`: `{ data: string; mime: string; source: Prompt.FileSource; name?: string; description?: string; mention?: Prompt.Mention }`
 - `Prompt.FileSource`: `{ type: "inline" } | { type: "uri"; uri: string }`
+- `Prompt.MediaFileAttachment`: `{ mime: string; source: Prompt.FileSource; name?: string; description?: string; mention?: Prompt.Mention; uri: string; bytes?: number; width?: number; height?: number }`
 - `Prompt.Mention`: `{ start: number; end: number; text: string }`
 - `Prompt.SkillAttachment`: `{ id: string; name: string; text?: string; mention?: Prompt.Mention }`
 - `Session.Inbox.Compaction`: `{ id: string; sessionID: string; time: { created }; type: "compaction"; payload: unknown; delivery: "steer" | "queue" }`
 - `Session.Inbox.Info`: `Session.Inbox.User | Session.Inbox.Synthetic | Session.Inbox.Compaction | Session.Inbox.Move`
+- `Session.Inbox.MediaInfo`: `Session.Inbox.MediaUser | Session.Inbox.Synthetic | Session.Inbox.Compaction | Session.Inbox.Move`
+- `Session.Inbox.MediaUser`: `{ id: string; sessionID: string; time: { created }; type: "user"; payload: Session.Inbox.MediaUserPayload; delivery: "steer" | "queue" }`
+- `Session.Inbox.MediaUserPayload`: `{ text: string; files?: Prompt.Attachment[]; agents?: Prompt.AgentAttachment[]; skills?: Prompt.SkillAttachment[]; metadata?: Record<string, unknown> }`
 - `Session.Inbox.Move`: `{ id: string; sessionID: string; time: { created }; type: "move"; delivery: "steer" | "queue"; payload: Session.Inbox.MovePayload }`
 - `Session.Inbox.MovePayload`: `{ projectID: string; subpath?: string; location: Location.PublicRef }`
 - `Session.Inbox.Synthetic`: `{ id: string; sessionID: string; time: { created }; type: "synthetic"; payload: Session.Inbox.SyntheticPayload; delivery: "steer" | "queue" }`
 - `Session.Inbox.SyntheticPayload`: `{ text: string; description?: string; metadata?: Record<string, unknown> }`
 - `Session.Inbox.User`: `{ id: string; sessionID: string; time: { created }; type: "user"; payload: Session.Inbox.UserPayload; delivery: "steer" | "queue" }`
 - `Session.Inbox.UserPayload`: `{ text: string; files?: Prompt.FileAttachment[]; agents?: Prompt.AgentAttachment[]; skills?: Prompt.SkillAttachment[]; metadata?: Record<string, unknown> }`
+- `SessionMediaInboxResponse`: `{ data: Session.Inbox.MediaInfo[] }`
